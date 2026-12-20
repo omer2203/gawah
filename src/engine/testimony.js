@@ -43,6 +43,7 @@ export function testify(w, lang) {
   } else if (w.kind === 'wet') {
     en ? add('In ', d(w.wet[0]), ', I was under water.') : add(d(w.wet[0]), ' میں، میں پانی کے نیچے تھی۔');
     if (w.gap) {
+      if (w.gap.from !== w.wet[0]) en ? add('It happened again, up to ', d(w.gap.from), '.') : add('ایسا پھر ہوا، ', d(w.gap.from), ' تک۔');
       en
         ? add(`Then no photo caught water on me for ${w.gap.years} years. In `, d(w.gap.to), ', it came back.')
         : add(`پھر ${w.gap.years} سال کسی تصویر میں مجھ پر پانی نہیں دکھا۔ `, d(w.gap.to), ' میں پانی لوٹ آیا۔');

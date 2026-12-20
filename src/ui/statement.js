@@ -4,7 +4,7 @@ import { GRID } from '../engine/geo.js';
 import { RIDGES } from './thumb.js';
 import { STR } from './strings.js';
 
-const W = 1080, H = 1500, M = 72;
+const W = 1080, TALL = 1700, M = 72;
 const COLOR = { bad: '#b8261c', mid: '#8a5200', good: '#1c6444' };
 
 function wrap(x, text, width) {
@@ -26,20 +26,19 @@ export async function drawStatement({ reading, name, plot, lang, url }) {
     document.fonts.load("700 40px 'Anek Latin Variable'"),
     document.fonts.load(`700 40px ${nastaliq}`, 'گواہ'), document.fonts.load(`400 40px ${nastaliq}`, 'گواہ'),
   ]);
-  const c = Object.assign(document.createElement('canvas'), { width: W, height: H });
+  const c = Object.assign(document.createElement('canvas'), { width: W, height: TALL });
   const x = c.getContext('2d');
   x.fillStyle = '#e2ead8';
-  x.fillRect(0, 0, W, H);
-  x.strokeStyle = '#3a22b8';
-  x.lineWidth = 3;
-  x.strokeRect(28, 28, W - 56, H - 56);
-  x.lineWidth = 1;
-  x.strokeRect(37, 37, W - 74, H - 74);
+  x.fillRect(0, 0, W, TALL);
   x.direction = ur ? 'rtl' : 'ltr';
   x.textAlign = 'start';
   const start = ur ? W - M : M;
   const write = (str, y, weight, size, family, color, lead = 1.15, width = W - 2 * M) => {
     x.font = `${weight} ${size}px ${family}`;
+    if (weight === 700) { // even out the lines of a headline
+      const lines = wrap(x, str, width).length;
+      while (lines > 1 && wrap(x, str, width - 20).length === lines) width -= 20;
+    }
     x.fillStyle = color;
     for (const line of wrap(x, str, width)) {
       x.fillText(line, start, y);
@@ -56,18 +55,18 @@ export async function drawStatement({ reading, name, plot, lang, url }) {
   const ready = reading.frames.filter((f) => f.image);
   const telling = [w.flood && !w.wet.length ? w.flood : null, w.gap?.to === w.last ? w.wet[0] : w.wet.at(-1) === w.last ? w.wet[0] : w.wet.at(-1), w.near !== w.last ? w.near : null, ready[0]].find((f) => f?.image);
   const pair = [telling, ready.findLast((f) => f !== telling)].filter(Boolean);
-  const size = (W - 2 * M - 24) / 2;
+  const size = Math.floor((W - 2 * M - 24) / 2);
   y += ur ? -20 : -34;
   pair.forEach((f, i) => {
     const px = M + i * (size + 24);
     const side = f.image.naturalWidth / 2;
     x.drawImage(f.image, side / 2, side / 2, side, side, px, y, size, size);
     // Paint the water the app found, so the claim can be checked by eye.
-    const half = GRID / 4, cells = GRID / 2, cell = size / cells;
+    const half = GRID / 4, cells = GRID / 2, at = (n) => Math.round((n / cells) * size);
     x.fillStyle = 'rgba(58, 34, 184, 0.62)';
     for (let j = 0; j < cells; j++)
       for (let k = 0; k < cells; k++)
-        if (f.mask[(j + half) * GRID + k + half] === 1) x.fillRect(px + k * cell, y + j * cell, Math.min(cell + 0.6, size - k * cell), Math.min(cell + 0.6, size - j * cell));
+        if (f.mask[(j + half) * GRID + k + half] === 1) x.fillRect(px + at(k), y + at(j), at(k + 1) - at(k), at(j + 1) - at(j));
     for (const [color, width] of [['#fff', 9], ['#cc2b21', 5]]) {
       x.beginPath();
       x.arc(px + size / 2, y + size / 2, 19, 0, 7);
@@ -86,13 +85,20 @@ export async function drawStatement({ reading, name, plot, lang, url }) {
   y += size + (ur ? 66 : 62);
 
   for (const parts of testify(w, lang)) {
-    if (y > H - 250) break;
     const line = parts.map((p) => (typeof p === 'string' ? p : p.text)).join('');
     y = write(line, y, ur ? 400 : 500, ur ? 27 : 41, voice, '#1d1742', 1, W - 2 * M - 190) + (ur ? 0 : 10);
   }
 
+  // The page ends where the testimony ends.
+  const H = Math.min(TALL, Math.max(1290, Math.ceil(y) + 170));
+  x.strokeStyle = '#3a22b8';
+  x.lineWidth = 3;
+  x.strokeRect(28, 28, W - 56, H - 56);
+  x.lineWidth = 1;
+  x.strokeRect(37, 37, W - 74, H - 74);
+
   x.save();
-  x.translate(ur ? M + 30 : W - M - 170, H - 430);
+  x.translate(ur ? M + 30 : W - M - 170, H - 400);
   x.rotate(0.14);
   x.scale(0.8, 0.8);
   x.strokeStyle = '#3a22b8';
@@ -115,7 +121,9 @@ export async function drawStatement({ reading, name, plot, lang, url }) {
   x.fillText(`${plot.lat.toFixed(5)}, ${plot.lon.toFixed(5)}`, W - M, H - 114);
   const { host, pathname } = new URL(url);
   x.fillText(host + pathname.replace(/\/$/, ''), W - M, H - 80);
-  return c;
+  const page = Object.assign(document.createElement('canvas'), { width: W, height: H });
+  page.getContext('2d').drawImage(c, 0, 0);
+  return page;
 }
 
 export async function shareStatement(args) {

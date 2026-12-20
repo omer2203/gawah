@@ -46,7 +46,11 @@ export class Player {
 
   place() {
     const wide = innerWidth > 900, rtl = document.documentElement.dir === 'rtl';
-    this.slab?.setShift(wide ? (rtl ? -0.17 : 0.17) : 0, wide ? -0.085 : -0.1);
+    const panel = wide ? $('#panel').offsetWidth : 0;
+    const short = innerHeight < 860;
+    const home = document.body.dataset.view === 'home';
+    const bottom = wide ? (short ? 205 : 262) : home ? 168 : 178;
+    this.slab?.setInsets({ left: rtl ? 0 : panel, right: rtl ? panel : 0, top: wide ? 50 : 52, bottom });
   }
 
   clear() {

@@ -120,7 +120,10 @@ const cite = (part) => h('button', {
 function resultPanel() {
   const s = t(), { lang } = state, { weighed: w } = state.reading;
   const level = tone(w.kind);
-  const lines = testify(w, lang).map((parts) => h('p', {}, ...parts.map((p) => (typeof p === 'string' ? p : cite(p)))));
+  const lines = testify(w, lang).map((parts) => h('p', {}, ...parts.map((p, i) => {
+    if (typeof p !== 'string') return h('span', { className: 'keep' }, cite(p), /^[,.]/.test(parts[i + 1] ?? '') ? parts[i + 1][0] : '');
+    return i && /^[,.]/.test(p) ? p.slice(1) : p; // punctuation stays on the line of its date
+  })));
   const mark = thumbprint();
   const copy = h('button', { type: 'button', className: 'link', textContent: s.copy });
   copy.onclick = async () => {
@@ -154,6 +157,7 @@ const PANELS = { home: homePanel, reading: readingPanel, result: resultPanel, er
 function paint() {
   const s = t();
   document.documentElement.lang = state.lang;
+  document.body.dataset.view = state.view;
   document.documentElement.dir = state.lang === 'ur' ? 'rtl' : 'ltr';
   $('#lang').textContent = state.lang === 'ur' ? 'English' : 'اردو';
   $('#lang').lang = state.lang === 'ur' ? 'en' : 'ur';

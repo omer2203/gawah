@@ -124,6 +124,7 @@ h2 { font-size: 16px; font-weight: 600; line-height: 1.3; }
 .says { position: relative; font: 500 25px/1.18 var(--voice); display: grid; gap: 9px; padding: 20px 20px 14px; padding-inline-end: 92px; background: var(--paper-lit); border-radius: 4px; }
 .says .thumb { position: absolute; inset-inline-end: 18px; bottom: 16px; width: 56px; color: var(--violet); rotate: 9deg; }
 .cite { border: 0; background: none; padding: 0; font: inherit; color: var(--violet); text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.keep { white-space: nowrap; }
 .cite:hover { color: var(--ink); }
 .advice p { color: var(--ink-2); font-size: 16px; line-height: 1.45; max-width: 54ch; }
 .again { color: var(--violet); font-weight: 600; width: max-content; text-underline-offset: 4px; }
@@ -168,9 +169,29 @@ details p { padding-top: 8px; max-width: 58ch; }
   .panel { width: auto; min-height: 0; padding: 26px 18px 48px; justify-content: flex-start; }
   h1 { font-size: 50px; }
   h1.verdict { font-size: 44px; }
-  .says { font-size: 23px; }
+  .says { font-size: 23px; padding-inline-end: 20px; }
+  .says .thumb { position: static; justify-self: end; margin-top: -14px; }
+  [data-view='home'] .stage { height: 55svh; min-height: 400px; }
+  [data-view='home'] .key { display: none; }
+  [data-view='home'] .panel { padding-top: 14px; gap: 14px; }
+  [data-view='home'] h1 { font-size: 46px; }
+  .lead { font-size: 17px; }
+  [lang='ur'] [data-view='home'] h1 { font-size: 33px; }
   #flat { left: 50%; translate: -50% 0; width: 38svh; }
   .picker-go { bottom: 96px; }
   .ghost { bottom: 34px; left: 50%; translate: -50% 0; }
+}
+@media (min-width: 901px) and (max-height: 860px) {
+  .panel { padding-top: 82px; gap: 14px; }
+  h1 { font-size: 56px; }
+  h1.verdict { font-size: 44px; }
+  .when strong { font-size: 76px; }
+  .when-where { margin-bottom: 8px; }
+  .reel { margin-top: 12px; }
+  .bars { height: 46px; }
+  .bars-in i { height: calc(3px + var(--h) * 38px); }
+  .key { margin-top: 8px; }
+  .deck { bottom: 16px; }
+  .says { font-size: 22px; }
 }
 @media (max-width: 400px) { .ask .primary { padding-inline: 14px; } }

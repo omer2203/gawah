@@ -156,7 +156,7 @@ export class Slab {
     this.camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
     this.camera.position.set(-1.7, 2.75, 2.9);
     this.controls = new OrbitControls(this.camera, canvas);
-    Object.assign(this.controls, { enableDamping: true, enablePan: false, minDistance: 1.3, maxDistance: 9, minPolarAngle: 0.1, maxPolarAngle: 1.42, rotateSpeed: 0.6, autoRotateSpeed: 0.35, autoRotate: !still });
+    Object.assign(this.controls, { enableDamping: true, enablePan: false, minDistance: 1.3, maxDistance: 11, minPolarAngle: 0.1, maxPolarAngle: 1.42, rotateSpeed: 0.6, autoRotateSpeed: 0.35, autoRotate: !still });
     this.controls.addEventListener('start', () => { this.controls.autoRotate = false; });
     canvas.addEventListener('wheel', () => { this.zoomed = true; }, { passive: true });
 
@@ -189,7 +189,7 @@ export class Slab {
     this.pole = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 1, 8), new THREE.MeshBasicMaterial({ color: 0xcc2b21 }));
     this.scene.add(this.pole);
     this.poleHeight = 0.34;
-    this.shift = [0, 0];
+    this.insets = { left: 0, right: 0, top: 0, bottom: 0 };
     this.pinPoint = new THREE.Vector3();
     this.clock = new THREE.Timer();
     this.resize();
@@ -203,24 +203,23 @@ export class Slab {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.size = [w, h];
-    this.applyShift();
+    this.applyInsets();
   }
 
-  /** Moves the block off-centre so text can sit beside it. Values are fractions of the view. */
-  setShift(x, y) {
-    this.shift = [x, y];
-    this.applyShift();
+  /** Keeps the block inside the free part of the view. Values are pixels taken by other things on each side. */
+  setInsets(insets) {
+    this.insets = insets;
+    this.applyInsets();
   }
 
-  applyShift() {
-    const [w, h] = this.size;
-    this.camera.setViewOffset(w, h, -this.shift[0] * w, -this.shift[1] * h, w, h);
-    const free = w * (1 - Math.abs(this.shift[0]) * 2);
-    this.fit = Math.max(1, (h * 1.18) / free);
-    this.camera.updateProjectionMatrix();
-    const d = this.camera.position.length();
-    const want = Math.min(8.5, 5.35 * this.fit);
-    if (!this.zoomed) this.camera.position.multiplyScalar(want / d);
+  applyInsets() {
+    if (!this.size) return;
+    const [w, h] = this.size, { left, right, top, bottom } = this.insets;
+    const freeW = w - left - right, freeH = h - top - bottom;
+    this.camera.setViewOffset(w, h, (w - (left + (w - right))) / 2, (h - (top + (h - bottom))) / 2, w, h);
+    // At this distance the block, turned corner-on, covers 0.76 of the height and 1.04 heights across.
+    const fit = Math.max((0.76 * h) / freeH, (1.04 * h) / freeW);
+    if (!this.zoomed) this.camera.position.setLength(Math.min(11, 5.35 * fit));
   }
 
   setLand(heights) {
