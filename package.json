@@ -1,0 +1,25 @@
+{
+  "name": "gawah",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Ask any plot of land when it was last under water.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test test/*.test.mjs",
+    "bake": "node scripts/bake.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/anek-latin": "^5.3.1",
+    "@fontsource/noto-nastaliq-urdu": "^5.3.1",
+    "@fontsource/yrsa": "^5.3.1",
+    "maplibre-gl": "^6.23.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "sharp": "^0.35.6",
+    "vite": "^8.4.4"
+  }
+}
