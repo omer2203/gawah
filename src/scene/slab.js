@@ -1,0 +1,311 @@
+// The block of land: a 6 km square cut out of the ground, with real photos on top
+// and the water moving between them.
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GRID, SPAN_M } from '../engine/geo.js';
+import { HEIGHTS } from '../engine/land.js';
+
+const BASE = 0.34; // thickness of the block; it is 2 units wide
+const SEG = 160;
+
+const common = /* glsl */ `
+  uniform sampler2D uHeight, uShoreA, uShoreB;
+  uniform float uT, uRelief, uReady;
+  float shore(vec2 uv) { return mix(texture2D(uShoreA, uv).r, texture2D(uShoreB, uv).r, uT); }
+  float wetness(vec2 uv) { return smoothstep(0.49, 0.56, shore(uv)) * uReady; }
+  float ground(vec2 uv) { return texture2D(uHeight, uv).r * uRelief; }
+`;
+
+const vert = /* glsl */ `
+  ${common}
+  attribute float aDown;
+  varying vec2 vUv; varying float vDown; varying float vY; varying vec3 vPos;
+  void main() {
+    vUv = uv; vDown = aDown;
+    float y = ground(uv) - wetness(uv) * 0.02;
+    y = mix(y, ${(-BASE).toFixed(3)}, aDown);
+    vY = y;
+    vec3 p = vec3(position.x, y, position.z);
+    vPos = (modelMatrix * vec4(p, 1.0)).xyz;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+  }
+`;
+
+const frag = /* glsl */ `
+  precision highp float;
+  ${common}
+  uniform sampler2D uPhotoA, uPhotoB, uMemory;
+  uniform float uTime, uPin, uMemoryOn;
+  varying vec2 vUv; varying float vDown; varying float vY; varying vec3 vPos;
+
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+  }
+  const vec3 INK = vec3(0.16, 0.09, 0.52);
+  const vec3 INK_LIT = vec3(0.36, 0.27, 0.93);
+
+  vec3 water(vec2 uv, float s) {
+    float depth = smoothstep(0.5, 0.95, s);
+    vec2 q = uv * 70.0;
+    float n = noise(q + vec2(uTime * 0.35, uTime * 0.22)) + 0.5 * noise(q * 2.3 - vec2(uTime * 0.5, uTime * 0.12));
+    vec3 c = mix(INK_LIT, INK, depth * 0.75 + 0.1);
+    c += vec3(0.22, 0.22, 0.28) * smoothstep(1.02, 1.3, n);
+    vec3 view = normalize(cameraPosition - vPos);
+    c = mix(c, vec3(0.78, 0.78, 1.0), 0.38 * pow(1.0 - max(view.y, 0.0), 3.0));
+    return c;
+  }
+
+  void main() {
+    if (vDown > 0.0001 || !gl_FrontFacing && vDown > 0.0) {
+      float top = ground(vUv);
+      float d = top - vY;
+      float wob = noise(vec2((vUv.x + vUv.y) * 22.0, 3.0)) * 0.03 + noise(vec2((vUv.x - vUv.y) * 60.0, 9.0)) * 0.008;
+      float k = d + wob;
+      vec3 c = vec3(0.50, 0.41, 0.29);
+      c = mix(c, vec3(0.67, 0.56, 0.41), smoothstep(0.045, 0.05, k));
+      c = mix(c, vec3(0.56, 0.45, 0.33), smoothstep(0.12, 0.125, k));
+      c = mix(c, vec3(0.72, 0.64, 0.50), smoothstep(0.17, 0.175, k));
+      c = mix(c, vec3(0.43, 0.36, 0.31), smoothstep(0.27, 0.275, k));
+      c *= 0.93 + 0.12 * noise(vec2((vUv.x + vUv.y) * 300.0, vY * 300.0));
+      float w = wetness(vUv);
+      c = mix(c, INK_LIT * 0.8, w * (1.0 - smoothstep(0.05, 0.062, d + wob * 0.4)));
+      bool side = vUv.x < 0.0001 || vUv.x > 0.9999;
+      c *= side ? 0.82 : 1.0;
+      gl_FragColor = vec4(c, 1.0);
+      return;
+    }
+    vec3 photo = mix(texture2D(uPhotoA, vUv).rgb, texture2D(uPhotoB, vUv).rgb, smoothstep(0.15, 0.85, uT));
+    photo = pow(photo, vec3(0.92)) * 1.08;
+    float lum = dot(photo, vec3(0.3, 0.59, 0.11));
+    photo = mix(vec3(lum), photo, 1.18);
+    float e = 1.0 / 128.0;
+    vec3 n = normalize(vec3(ground(vUv - vec2(e, 0.0)) - ground(vUv + vec2(e, 0.0)), 4.0 * e, ground(vUv + vec2(0.0, e)) - ground(vUv - vec2(0.0, e))));
+    photo *= 0.62 + 0.5 * max(dot(n, normalize(vec3(-0.5, 0.8, -0.4))), 0.0);
+
+    // Hatching: ground that was water in some other photo.
+    float mem = texture2D(uMemory, vUv).r;
+    float hatch = smoothstep(0.35, 0.65, abs(fract((vUv.x + vUv.y) * 95.0) - 0.5) * 2.0);
+    float m = smoothstep(0.01, 0.12, mem) * uMemoryOn;
+    vec3 c = mix(photo, INK_LIT, m * (0.10 + 0.26 * hatch));
+
+    float s = shore(vUv);
+    float w = wetness(vUv);
+    c = mix(c, water(vUv, s), w * 0.93);
+    c = mix(c, vec3(0.93, 0.93, 1.0), (smoothstep(0.485, 0.515, s) - smoothstep(0.525, 0.565, s)) * 0.65 * uReady);
+
+    // The plot.
+    float r = length(vUv - 0.5);
+    float aa = fwidth(r);
+    vec3 red = vec3(0.80, 0.17, 0.13);
+    float ring = 1.0 - smoothstep(0.0016, 0.0016 + aa, abs(r - 0.013));
+    float pulse = fract(uTime * 0.45);
+    float wave = (1.0 - smoothstep(0.0012, 0.0012 + aa, abs(r - 0.013 - pulse * 0.045))) * (1.0 - pulse);
+    c = mix(c, vec3(1.0), (1.0 - smoothstep(0.0034, 0.0034 + aa, abs(r - 0.013))) * uPin * 0.85);
+    c = mix(c, red, max(ring, wave * 0.8) * uPin);
+    gl_FragColor = vec4(c, 1.0);
+  }
+`;
+
+function blockGeometry() {
+  const pos = [], uv = [], down = [], idx = [];
+  const add = (u, v, d) => { pos.push(u * 2 - 1, 0, 1 - v * 2); uv.push(u, v); down.push(d); return pos.length / 3 - 1; };
+  const n = SEG + 1;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) add(i / SEG, j / SEG, 0);
+  for (let j = 0; j < SEG; j++)
+    for (let i = 0; i < SEG; i++) {
+      const a = j * n + i;
+      idx.push(a, a + 1, a + n, a + 1, a + n + 1, a + n);
+    }
+  const sides = [(t) => [t, 0], (t) => [1, t], (t) => [1 - t, 1], (t) => [0, 1 - t]];
+  for (const at of sides) {
+    let prev = null;
+    for (let i = 0; i <= SEG; i++) {
+      const [u, v] = at(i / SEG);
+      const now = [add(u, v, 0.0002), add(u, v, 1)];
+      if (prev) idx.push(prev[0], prev[1], now[0], prev[1], now[1], now[0]);
+      prev = now;
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('aDown', new THREE.Float32BufferAttribute(down, 1));
+  g.setIndex(idx);
+  return g;
+}
+
+function byteTexture(bytes) {
+  // Photo rows run north to south; textures run south to north.
+  const flipped = new Uint8Array(bytes.length);
+  for (let y = 0; y < GRID; y++) flipped.set(bytes.subarray(y * GRID, (y + 1) * GRID), (GRID - 1 - y) * GRID);
+  const t = new THREE.DataTexture(flipped, GRID, GRID, THREE.RedFormat, THREE.UnsignedByteType);
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+export class Slab {
+  constructor(canvas, { still = false } = {}) {
+    this.canvas = canvas;
+    this.still = still;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: false });
+    this.renderer.setClearColor(0, 0);
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+    this.camera.position.set(-1.9, 2.35, 3.0);
+    this.controls = new OrbitControls(this.camera, canvas);
+    Object.assign(this.controls, { enableDamping: true, enablePan: false, minDistance: 1.3, maxDistance: 7, minPolarAngle: 0.1, maxPolarAngle: 1.42, rotateSpeed: 0.6, autoRotateSpeed: 0.35, autoRotate: !still });
+    this.controls.addEventListener('start', () => { this.controls.autoRotate = false; });
+
+    const blank = byteTexture(new Uint8Array(GRID * GRID));
+    const earth = new THREE.DataTexture(new Uint8Array([168, 158, 134, 255]), 1, 1);
+    earth.needsUpdate = true;
+    this.blank = { shore: blank, photo: earth };
+    const flat = new THREE.DataTexture(new Uint16Array(1), 1, 1, THREE.RedFormat, THREE.HalfFloatType);
+    flat.needsUpdate = true;
+    this.u = {
+      uHeight: { value: flat }, uShoreA: { value: blank }, uShoreB: { value: blank }, uPhotoA: { value: earth }, uPhotoB: { value: earth }, uMemory: { value: blank },
+      uT: { value: 0 }, uRelief: { value: 0 }, uReady: { value: 0 }, uTime: { value: 0 }, uPin: { value: 1 }, uMemoryOn: { value: 0 },
+    };
+    this.block = new THREE.Mesh(blockGeometry(), new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: vert, fragmentShader: frag, side: THREE.DoubleSide }));
+    this.block.frustumCulled = false;
+    this.scene.add(this.block);
+
+    const shadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(5, 5),
+      new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false,
+        vertexShader: 'varying vec2 v; void main(){ v = uv * 5.0 - 2.5; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'varying vec2 v; void main(){ vec2 d = max(abs(v - vec2(0.1, -0.1)) - 0.9, 0.0); float a = 1.0 - smoothstep(0.0, 1.1, length(d)); gl_FragColor = vec4(0.12, 0.10, 0.22, a * a * 0.42); }',
+      }),
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = -BASE - 0.06;
+    this.scene.add(shadow);
+
+    this.pole = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 1, 8), new THREE.MeshBasicMaterial({ color: 0xcc2b21 }));
+    this.scene.add(this.pole);
+    this.poleHeight = 0.34;
+    this.shift = [0, 0];
+    this.pinPoint = new THREE.Vector3();
+    this.clock = new THREE.Timer();
+    this.resize();
+    new ResizeObserver(() => this.resize()).observe(canvas.parentElement);
+  }
+
+  resize() {
+    const { clientWidth: w, clientHeight: h } = this.canvas.parentElement;
+    if (!w || !h) return;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.size = [w, h];
+    this.applyShift();
+  }
+
+  /** Moves the block off-centre so text can sit beside it. Values are fractions of the view. */
+  setShift(x, y) {
+    this.shift = [x, y];
+    this.applyShift();
+  }
+
+  applyShift() {
+    const [w, h] = this.size;
+    this.camera.setViewOffset(w, h, -this.shift[0] * w, -this.shift[1] * h, w, h);
+    const free = w * (1 - Math.abs(this.shift[0]) * 2);
+    this.fit = Math.max(1, (h * 1.12) / free);
+    this.camera.updateProjectionMatrix();
+    const d = this.camera.position.length();
+    const want = Math.min(6.8, 4.25 * this.fit);
+    if (!this.userZoomed) this.camera.position.multiplyScalar(want / d);
+  }
+
+  setLand(heights) {
+    let min = Infinity, max = -Infinity;
+    for (const h of heights) { min = Math.min(min, h); max = Math.max(max, h); }
+    const relief = Math.max(max - min, 1);
+    const data = new Uint16Array(HEIGHTS * HEIGHTS);
+    for (let y = 0; y < HEIGHTS; y++)
+      for (let x = 0; x < HEIGHTS; x++) data[(HEIGHTS - 1 - y) * HEIGHTS + x] = THREE.DataUtils.toHalfFloat((heights[y * HEIGHTS + x] - min) / relief);
+    const t = new THREE.DataTexture(data, HEIGHTS, HEIGHTS, THREE.RedFormat, THREE.HalfFloatType);
+    t.minFilter = t.magFilter = THREE.LinearFilter;
+    t.needsUpdate = true;
+    this.u.uHeight.value = t;
+    const trueScale = (relief / SPAN_M) * 2;
+    this.u.uRelief.value = trueScale * Math.min(7, Math.max(0.9, 0.16 / trueScale));
+    const c = (HEIGHTS * HEIGHTS - 1) / 2;
+    this.pinGround = ((heights[c] - min) / relief) * this.u.uRelief.value;
+  }
+
+  /** frames: [{shore: Uint8Array, image: HTMLImageElement|null}] in date order. */
+  setFrames(frames, memory) {
+    this.clearFrames();
+    this.frames = frames;
+    this.tex = frames.map(() => ({}));
+    if (memory) this.u.uMemory.value = byteTexture(memory);
+    this.u.uMemoryOn.value = memory ? 1 : 0;
+    this.u.uReady.value = 1;
+  }
+
+  clearFrames() {
+    for (const t of this.tex ?? []) { t.shore?.dispose(); t.photo?.dispose(); }
+    this.tex = [];
+    this.frames = [];
+    this.u.uPhotoA.value = this.u.uPhotoB.value = this.blank.photo;
+    this.u.uShoreA.value = this.u.uShoreB.value = this.blank.shore;
+    this.u.uReady.value = 0;
+    this.u.uMemoryOn.value = 0;
+  }
+
+  shoreAt(i) { return (this.tex[i].shore ??= byteTexture(this.frames[i].shore)); }
+
+  photoAt(i) {
+    // If this photo is still on its way, borrow the nearest one that has arrived.
+    for (let d = 0; d < this.frames.length; d++)
+      for (const k of [i - d, i + d]) {
+        const img = this.frames[k]?.image;
+        if (!img) continue;
+        if (!this.tex[k].photo) {
+          const t = new THREE.Texture(img);
+          t.generateMipmaps = true;
+          t.minFilter = THREE.LinearMipmapLinearFilter;
+          t.anisotropy = 8;
+          t.needsUpdate = true;
+          this.tex[k].photo = t;
+        }
+        return this.tex[k].photo;
+      }
+    return this.blank.photo;
+  }
+
+  /** Shows a moment between two photos: 3.5 is halfway from photo 3 to photo 4. */
+  show(p) {
+    if (!this.frames?.length) return;
+    const a = Math.min(this.frames.length - 1, Math.floor(p)), b = Math.min(this.frames.length - 1, a + 1);
+    const t = p - a;
+    const ease = t * t * (3 - 2 * t);
+    Object.assign(this.u.uShoreA, { value: this.shoreAt(a) });
+    Object.assign(this.u.uShoreB, { value: this.shoreAt(b) });
+    Object.assign(this.u.uPhotoA, { value: this.photoAt(a) });
+    Object.assign(this.u.uPhotoB, { value: this.photoAt(b) });
+    this.u.uT.value = ease;
+  }
+
+  render() {
+    this.clock.update();
+    this.u.uTime.value = this.still ? 0 : this.clock.getElapsed();
+    this.controls.update();
+    const g = this.pinGround ?? 0;
+    this.pole.scale.y = this.poleHeight;
+    this.pole.position.y = g + this.poleHeight / 2;
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Where the top of the pin is on screen, in CSS pixels. */
+  pinOnScreen() {
+    const v = this.pinPoint.set(0, (this.pinGround ?? 0) + this.poleHeight, 0).project(this.camera);
+    return [((v.x + 1) / 2) * this.size[0], ((1 - v.y) / 2) * this.size[1]];
+  }
+}
