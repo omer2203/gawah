@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Gawah: ask the land before you buy it</title>
+  <meta name="description" content="See 40 years of satellite photos of any plot, and every time it was under water." />
+  <meta name="theme-color" content="#e2ead8" />
+  <meta property="og:title" content="Gawah: ask the land before you buy it" />
+  <meta property="og:description" content="See 40 years of satellite photos of any plot, and every time it was under water." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://omer2203.github.io/gawah/" />
+  <meta property="og:image" content="https://omer2203.github.io/gawah/cover.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" href="%BASE_URL%icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="%BASE_URL%icon-180.png" />
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="#/" aria-label="Gawah"><span class="brand-mark"></span><span class="brand-name">Gawah</span><span class="brand-ur" lang="ur">گواہ</span></a>
+    <button class="lang" type="button" id="lang"></button>
+  </header>
+  <main>
+    <section class="stage" aria-label="3D view">
+      <div class="view"><canvas id="slab" aria-hidden="true"></canvas><img id="flat" alt="" hidden /></div>
+      <div class="pin" id="pin" aria-hidden="true" hidden><b></b><span></span></div>
+      <div class="deck" id="deck" hidden>
+        <div class="when" id="when"><span class="when-where"></span><strong></strong><span class="when-month"></span></div>
+        <div class="reel" dir="ltr">
+          <button type="button" id="play"></button>
+          <div class="bars" id="bars"><div class="bars-in"></div><input type="range" id="scrub" min="0" step="0.01" /></div>
+        </div>
+        <div class="key"><span class="k1"></span><span class="k2"></span></div>
+      </div>
+    </section>
+    <section class="panel" id="panel"></section>
+  </main>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

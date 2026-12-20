@@ -31,12 +31,12 @@ export function loadImage(src, signal, tries = 2) {
 
 async function pixels(src, signal) {
   const img = await loadImage(src, signal);
-  const c = new OffscreenCanvasOr(img.naturalWidth, img.naturalHeight);
+  const c = makeCanvas(img.naturalWidth, img.naturalHeight);
   const x = c.getContext('2d', { willReadFrequently: true });
   x.drawImage(img, 0, 0);
   return { data: x.getImageData(0, 0, c.width, c.height).data, width: c.width };
 }
-function OffscreenCanvasOr(w, h) {
+function makeCanvas(w, h) {
   return Object.assign(document.createElement('canvas'), { width: w, height: h });
 }
 

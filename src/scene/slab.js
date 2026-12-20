@@ -12,7 +12,7 @@ const common = /* glsl */ `
   uniform sampler2D uHeight, uShoreA, uShoreB;
   uniform float uT, uRelief, uReady;
   float shore(vec2 uv) { return mix(texture2D(uShoreA, uv).r, texture2D(uShoreB, uv).r, uT); }
-  float wetness(vec2 uv) { return smoothstep(0.49, 0.56, shore(uv)) * uReady; }
+  float wetness(vec2 uv) { return smoothstep(0.488, 0.515, shore(uv)) * uReady; }
   float ground(vec2 uv) { return texture2D(uHeight, uv).r * uRelief; }
 `;
 
@@ -77,23 +77,23 @@ const frag = /* glsl */ `
       return;
     }
     vec3 photo = mix(texture2D(uPhotoA, vUv).rgb, texture2D(uPhotoB, vUv).rgb, smoothstep(0.15, 0.85, uT));
-    photo = pow(photo, vec3(0.92)) * 1.08;
+    photo = pow(photo, vec3(0.78)) * 1.12;
     float lum = dot(photo, vec3(0.3, 0.59, 0.11));
-    photo = mix(vec3(lum), photo, 1.18);
+    photo = mix(vec3(lum), photo, 1.08);
     float e = 1.0 / 128.0;
     vec3 n = normalize(vec3(ground(vUv - vec2(e, 0.0)) - ground(vUv + vec2(e, 0.0)), 4.0 * e, ground(vUv + vec2(0.0, e)) - ground(vUv - vec2(0.0, e))));
     photo *= 0.62 + 0.5 * max(dot(n, normalize(vec3(-0.5, 0.8, -0.4))), 0.0);
 
     // Hatching: ground that was water in some other photo.
     float mem = texture2D(uMemory, vUv).r;
-    float hatch = smoothstep(0.35, 0.65, abs(fract((vUv.x + vUv.y) * 95.0) - 0.5) * 2.0);
+    float hatch = smoothstep(0.6, 0.78, abs(fract((vUv.x + vUv.y) * 70.0) - 0.5) * 2.0);
     float m = smoothstep(0.01, 0.12, mem) * uMemoryOn;
-    vec3 c = mix(photo, INK_LIT, m * (0.10 + 0.26 * hatch));
+    vec3 c = mix(photo, INK_LIT, m * (0.03 + 0.24 * hatch));
 
     float s = shore(vUv);
     float w = wetness(vUv);
     c = mix(c, water(vUv, s), w * 0.93);
-    c = mix(c, vec3(0.93, 0.93, 1.0), (smoothstep(0.485, 0.515, s) - smoothstep(0.525, 0.565, s)) * 0.65 * uReady);
+    c = mix(c, vec3(0.93, 0.93, 1.0), (smoothstep(0.478, 0.49, s) - smoothstep(0.492, 0.506, s)) * 0.7 * uReady);
 
     // The plot.
     float r = length(vUv - 0.5);
@@ -154,10 +154,11 @@ export class Slab {
     this.renderer.setClearColor(0, 0);
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
-    this.camera.position.set(-1.9, 2.35, 3.0);
+    this.camera.position.set(-1.7, 2.75, 2.9);
     this.controls = new OrbitControls(this.camera, canvas);
-    Object.assign(this.controls, { enableDamping: true, enablePan: false, minDistance: 1.3, maxDistance: 7, minPolarAngle: 0.1, maxPolarAngle: 1.42, rotateSpeed: 0.6, autoRotateSpeed: 0.35, autoRotate: !still });
+    Object.assign(this.controls, { enableDamping: true, enablePan: false, minDistance: 1.3, maxDistance: 9, minPolarAngle: 0.1, maxPolarAngle: 1.42, rotateSpeed: 0.6, autoRotateSpeed: 0.35, autoRotate: !still });
     this.controls.addEventListener('start', () => { this.controls.autoRotate = false; });
+    canvas.addEventListener('wheel', () => { this.zoomed = true; }, { passive: true });
 
     const blank = byteTexture(new Uint8Array(GRID * GRID));
     const earth = new THREE.DataTexture(new Uint8Array([168, 158, 134, 255]), 1, 1);
@@ -198,7 +199,7 @@ export class Slab {
   resize() {
     const { clientWidth: w, clientHeight: h } = this.canvas.parentElement;
     if (!w || !h) return;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * (this.quality ?? 1));
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.size = [w, h];
@@ -215,11 +216,11 @@ export class Slab {
     const [w, h] = this.size;
     this.camera.setViewOffset(w, h, -this.shift[0] * w, -this.shift[1] * h, w, h);
     const free = w * (1 - Math.abs(this.shift[0]) * 2);
-    this.fit = Math.max(1, (h * 1.12) / free);
+    this.fit = Math.max(1, (h * 1.18) / free);
     this.camera.updateProjectionMatrix();
     const d = this.camera.position.length();
-    const want = Math.min(6.8, 4.25 * this.fit);
-    if (!this.userZoomed) this.camera.position.multiplyScalar(want / d);
+    const want = Math.min(8.5, 5.35 * this.fit);
+    if (!this.zoomed) this.camera.position.multiplyScalar(want / d);
   }
 
   setLand(heights) {
@@ -234,7 +235,7 @@ export class Slab {
     t.needsUpdate = true;
     this.u.uHeight.value = t;
     const trueScale = (relief / SPAN_M) * 2;
-    this.u.uRelief.value = trueScale * Math.min(7, Math.max(0.9, 0.16 / trueScale));
+    this.u.uRelief.value = trueScale * Math.min(4.5, Math.max(0.9, 0.16 / trueScale));
     const c = (HEIGHTS * HEIGHTS - 1) / 2;
     this.pinGround = ((heights[c] - min) / relief) * this.u.uRelief.value;
   }
@@ -293,8 +294,21 @@ export class Slab {
     this.u.uT.value = ease;
   }
 
+  /** Draws fewer pixels on phones that cannot keep up. */
+  watchSpeed() {
+    const dt = this.clock.getDelta();
+    if (dt > 0.2 || document.hidden) return; // a background tab, not a slow phone
+    this.slow = (this.slow ?? 0.016) * 0.97 + dt * 0.03;
+    if (this.slow > 0.034 && (this.quality ?? 1) > 0.5) {
+      this.quality = (this.quality ?? 1) - 0.25;
+      this.slow = 0.016;
+      this.resize();
+    }
+  }
+
   render() {
     this.clock.update();
+    this.watchSpeed();
     this.u.uTime.value = this.still ? 0 : this.clock.getElapsed();
     this.controls.update();
     const g = this.pinGround ?? 0;

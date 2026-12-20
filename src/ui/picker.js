@@ -1,4 +1,5 @@
 // Full-screen satellite map for putting the thumbprint on the exact plot.
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { thumbprint } from './thumbprint.js';
 
 let lib;
@@ -21,7 +22,7 @@ export async function openPicker({ lat, lon, zoom, t }) {
     dialog.querySelector('.picker-close').onclick = () => dialog.close();
     dialog.addEventListener('close', () => { map?.remove(); dialog.remove(); ok(chosen); }, { once: true });
   });
-  lib ??= Promise.all([import('maplibre-gl'), import('maplibre-gl/dist/maplibre-gl.css')]).then(([m]) => m.default ?? m);
+  lib ??= Promise.all([import('maplibre-gl'), import('maplibre-gl/dist/maplibre-gl.css')]).then(([m]) => { m.setWorkerUrl(workerUrl); return m; });
   const gl = await lib;
   if (!dialog.isConnected) return result;
   const esri = (name) => `https://services.arcgisonline.com/ArcGIS/rest/services/${name}/MapServer/tile/{z}/{y}/{x}`;
