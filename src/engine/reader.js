@@ -1,6 +1,6 @@
 // Runs the whole reading in the browser: photos -> water -> measurements.
 import { findPhotos, planSlots, bandsUrl, photoUrl } from './archive.js';
-import { classify, measure, shoreline, WET } from './water.js';
+import { classify, measure, patchSizes, shoreline, WET } from './water.js';
 import { readHeights, slopeGrid, HEIGHTS } from './land.js';
 import { askAtlas } from './atlas.js';
 import { GRID } from './geo.js';
@@ -45,8 +45,19 @@ async function pool(items, size, fn) {
   await Promise.all(Array.from({ length: size }, async () => { while (i < items.length) { const k = i++; await fn(items[k], k); } }));
 }
 
+/** Asks the atlas about one more spot. */
+export const atlasAt = (lat, lon, signal) => askAtlas(lat, lon, (u) => pixels(u, signal));
+
 const byDate = (a, b) => (a.date < b.date ? -1 : 1);
-const makeFrame = (id, date, mask, src) => ({ id, date, mask, shore: shoreline(mask), src, image: null, ...measure(mask) });
+const makeFrame = (id, date, mask, src) => {
+  const patches = patchSizes(mask);
+  return { id, date, mask, patches, shore: shoreline(mask), src, image: null, ...measure(mask, undefined, patches) };
+};
+
+/** Moves the question to another spot on the same block. Nothing is downloaded again. */
+export function moveTo(frames, spot) {
+  for (const f of frames) Object.assign(f, measure(f.mask, spot, f.patches));
+}
 
 /** How often each spot was water, from 0 to 255. */
 export function memoryOf(frames) {

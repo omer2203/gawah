@@ -11,6 +11,12 @@ export function boxAround(lat, lon) {
   return [lon - dLon, lat - dLat, lon + dLon, lat + dLat];
 }
 
+/** Photo grid position -> place on Earth, inside the block around (lat, lon). */
+export function gridToPlace({ x, y }, lat, lon) {
+  const [w, s, e, n] = boxAround(lat, lon);
+  return { lat: n - ((y + 0.5) / GRID) * (n - s), lon: w + ((x + 0.5) / GRID) * (e - w) };
+}
+
 export const lonToTile = (lon, z) => ((lon + 180) / 360) * 2 ** z;
 export const latToTile = (lat, z) => {
   const r = (lat * Math.PI) / 180;

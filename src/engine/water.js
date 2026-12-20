@@ -125,15 +125,16 @@ export function shoreline(mask) {
 const PLOT_RADIUS_M = 45;
 const NAMED_WATER_PX = 18; // about one hectare: ignore puddles when naming the nearest water
 
-/** The facts one photo gives about the plot in the middle of the grid. */
-export function measure(mask) {
-  const c = GRID / 2 - 0.5;
+export const CENTRE = { x: GRID / 2 - 0.5, y: GRID / 2 - 0.5 };
+
+/** The facts one photo gives about a plot. The plot is in the middle unless told otherwise. */
+export function measure(mask, { x: cx, y: cy } = CENTRE, size = patchSizes(mask)) {
   const r = PLOT_RADIUS_M / M_PER_PX;
   let wet = 0, known = 0, total = 0, wide = 0, wideKnown = 0;
-  for (let y = Math.floor(c - 5); y <= c + 6; y++) {
-    for (let x = Math.floor(c - 5); x <= c + 6; x++) {
+  for (let y = Math.max(0, Math.floor(cy - 5)); y <= Math.min(GRID - 1, cy + 6); y++) {
+    for (let x = Math.max(0, Math.floor(cx - 5)); x <= Math.min(GRID - 1, cx + 6); x++) {
       const m = mask[y * GRID + x];
-      if (Math.hypot(x - c, y - c) <= r) {
+      if (Math.hypot(x - cx, y - cy) <= r) {
         total++;
         if (m !== UNKNOWN) known++;
         if (m === WET) wet++;
@@ -144,10 +145,9 @@ export function measure(mask) {
     if (m !== UNKNOWN) wideKnown++;
     if (m === WET) wide++;
   }
-  const size = patchSizes(mask);
   let best = Infinity;
   for (let i = 0; i < mask.length; i++) {
-    if (size[i] >= NAMED_WATER_PX) best = Math.min(best, Math.hypot((i % GRID) - c, Math.floor(i / GRID) - c));
+    if (size[i] >= NAMED_WATER_PX) best = Math.min(best, Math.hypot((i % GRID) - cx, Math.floor(i / GRID) - cy));
   }
   const readable = known / total >= 0.6 && wideKnown / mask.length > 0.55;
   return {
@@ -156,4 +156,38 @@ export function measure(mask) {
     waterShare: wideKnown ? wide / wideKnown : 0,
     nearestM: best === Infinity ? null : Math.round(best * M_PER_PX),
   };
+}
+
+/**
+ * How much of an outlined area has been under water.
+ * corners: [{x, y}] on the photo grid. "Ever" needs two photos, because one can be noise.
+ */
+export function measureArea(corners, frames) {
+  const inside = [];
+  for (let y = 0; y < GRID; y++)
+    for (let x = 0; x < GRID; x++) {
+      let odd = false;
+      for (let i = 0, j = corners.length - 1; i < corners.length; j = i++) {
+        const a = corners[i], b = corners[j];
+        if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) odd = !odd;
+      }
+      if (odd) inside.push(y * GRID + x);
+    }
+  if (!inside.length) return null;
+  const times = new Uint16Array(inside.length);
+  let worst = null;
+  for (const f of frames) {
+    let wet = 0, known = 0;
+    inside.forEach((i, k) => {
+      if (f.mask[i] !== UNKNOWN) known++;
+      if (f.mask[i] === WET) { wet++; times[k]++; }
+    });
+    const share = known > inside.length * 0.6 ? wet / known : 0;
+    if (!worst || share > worst.share) worst = { share, date: f.date };
+  }
+  let twice = 0;
+  for (const t of times) if (t >= 2) twice++;
+  let area = 0;
+  corners.forEach((a, i) => { const b = corners[(i + 1) % corners.length]; area += a.x * b.y - b.x * a.y; });
+  return { ever: twice / inside.length, worst, squareMetres: (Math.abs(area) / 2) * M_PER_PX ** 2 };
 }

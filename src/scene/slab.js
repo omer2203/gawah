@@ -35,7 +35,8 @@ const frag = /* glsl */ `
   precision highp float;
   ${common}
   uniform sampler2D uPhotoA, uPhotoB, uMemory;
-  uniform float uTime, uPin, uMemoryOn;
+  uniform float uTime, uPin, uMemoryOn, uEver;
+  uniform vec2 uPlot;
   varying vec2 vUv; varying float vDown; varying float vY; varying vec3 vPos;
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -88,15 +89,19 @@ const frag = /* glsl */ `
     float mem = texture2D(uMemory, vUv).r;
     float hatch = smoothstep(0.6, 0.78, abs(fract((vUv.x + vUv.y) * 70.0) - 0.5) * 2.0);
     float m = smoothstep(0.01, 0.12, mem) * uMemoryOn;
+    // "Show all water": the darker the ink, the more often water was here.
+    float ever = smoothstep(0.02, 0.07, mem) * uEver;
     vec3 c = mix(photo, INK_LIT, m * (0.03 + 0.24 * hatch));
 
     float s = shore(vUv);
     float w = wetness(vUv);
     c = mix(c, water(vUv, s), w * 0.93);
-    c = mix(c, vec3(0.93, 0.93, 1.0), (smoothstep(0.478, 0.49, s) - smoothstep(0.492, 0.506, s)) * 0.7 * uReady);
+    vec3 everInk = mix(vec3(0.56, 0.50, 0.98), INK, smoothstep(0.08, 0.6, mem));
+    c = mix(c, everInk, ever * 0.86 * (1.0 - w * 0.4));
+    c = mix(c, vec3(0.93, 0.93, 1.0), (1.0 - uEver) * (smoothstep(0.478, 0.49, s) - smoothstep(0.492, 0.506, s)) * 0.7 * uReady);
 
     // The plot.
-    float r = length(vUv - 0.5);
+    float r = length(vUv - uPlot);
     float aa = fwidth(r);
     vec3 red = vec3(0.80, 0.17, 0.13);
     float ring = 1.0 - smoothstep(0.0016, 0.0016 + aa, abs(r - 0.013));
@@ -168,7 +173,7 @@ export class Slab {
     flat.needsUpdate = true;
     this.u = {
       uHeight: { value: flat }, uShoreA: { value: blank }, uShoreB: { value: blank }, uPhotoA: { value: earth }, uPhotoB: { value: earth }, uMemory: { value: blank },
-      uT: { value: 0 }, uRelief: { value: 0 }, uReady: { value: 0 }, uTime: { value: 0 }, uPin: { value: 1 }, uMemoryOn: { value: 0 },
+      uT: { value: 0 }, uRelief: { value: 0 }, uReady: { value: 0 }, uTime: { value: 0 }, uPin: { value: 1 }, uMemoryOn: { value: 0 }, uEver: { value: 0 }, uPlot: { value: new THREE.Vector2(0.5, 0.5) },
     };
     this.block = new THREE.Mesh(blockGeometry(), new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: vert, fragmentShader: frag, side: THREE.DoubleSide }));
     this.block.frustumCulled = false;
@@ -196,10 +201,31 @@ export class Slab {
     new ResizeObserver(() => this.resize()).observe(canvas.parentElement);
   }
 
+  /** Draws at a fixed size for a video. Returns a function that puts everything back. */
+  startFilming(w, h) {
+    const before = { insets: this.insets, zoomed: this.zoomed, position: this.camera.position.clone(), spin: this.controls.autoRotate, ever: this.showEver };
+    this.filming = [w, h];
+    this.zoomed = false;
+    this.showEver = false;
+    this.controls.autoRotate = true;
+    this.insets = { left: 0, right: 0, top: 0, bottom: 0 };
+    this.resize();
+    return () => {
+      this.filming = null;
+      this.insets = before.insets;
+      this.resize();
+      this.camera.position.copy(before.position);
+      this.zoomed = before.zoomed;
+      this.showEver = before.ever;
+      this.controls.autoRotate = before.spin;
+    };
+  }
+
   resize() {
-    const { clientWidth: w, clientHeight: h } = this.canvas.parentElement;
+    const { clientWidth, clientHeight } = this.canvas.parentElement;
+    const [w, h] = this.filming ?? [clientWidth, clientHeight];
     if (!w || !h) return;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * (this.quality ?? 1));
+    this.renderer.setPixelRatio(this.filming ? 1 : Math.min(devicePixelRatio, 2) * (this.quality ?? 1));
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.size = [w, h];
@@ -235,8 +261,44 @@ export class Slab {
     this.u.uHeight.value = t;
     const trueScale = (relief / SPAN_M) * 2;
     this.u.uRelief.value = trueScale * Math.min(4.5, Math.max(0.9, 0.16 / trueScale));
-    const c = (HEIGHTS * HEIGHTS - 1) / 2;
-    this.pinGround = ((heights[c] - min) / relief) * this.u.uRelief.value;
+    this.heights = heights;
+    this.lowest = min;
+    this.relief = relief;
+    this.movePin(0.5, 0.5);
+  }
+
+  groundAt(u, v) {
+    if (!this.heights) return 0;
+    const n = HEIGHTS - 1, i = Math.round(u * n), j = Math.round((1 - v) * n);
+    return ((this.heights[j * HEIGHTS + i] - this.lowest) / this.relief) * this.u.uRelief.value;
+  }
+
+  /** u runs west to east, v runs south to north, both from 0 to 1. */
+  movePin(u, v) {
+    this.u.uPlot.value.set(u, v);
+    this.pole.position.set(u * 2 - 1, 0, 1 - v * 2);
+    this.pinGround = this.groundAt(u, v);
+  }
+
+  /** Which piece of land is under this point of the screen? Walks along the line of sight until it hits ground. */
+  pick(px, py) {
+    const ray = (this.ray ??= new THREE.Raycaster());
+    ray.setFromCamera(new THREE.Vector2((px / this.size[0]) * 2 - 1, 1 - (py / this.size[1]) * 2), this.camera);
+    const { origin: o, direction: d } = ray.ray;
+    if (d.y >= 0) return null;
+    const topY = this.u.uRelief.value + 0.01;
+    for (let t = (topY - o.y) / d.y; o.y + d.y * t > -0.05; t += 0.004) {
+      const u = (o.x + d.x * t + 1) / 2, v = (1 - (o.z + d.z * t)) / 2;
+      if (u < 0 || v < 0 || u > 1 || v > 1) continue;
+      if (o.y + d.y * t <= this.groundAt(u, v)) return { u, v };
+    }
+    return null;
+  }
+
+  /** A spot of land to a point on the screen. */
+  project(u, v, up = 0) {
+    const p = this.pinPoint.set(u * 2 - 1, this.groundAt(u, v) + up, 1 - v * 2).project(this.camera);
+    return [((p.x + 1) / 2) * this.size[0], ((1 - p.y) / 2) * this.size[1]];
   }
 
   /** frames: [{shore: Uint8Array, image: HTMLImageElement|null}] in date order. */
@@ -296,7 +358,7 @@ export class Slab {
   /** Draws fewer pixels on phones that cannot keep up. */
   watchSpeed() {
     const dt = this.clock.getDelta();
-    if (dt > 0.2 || document.hidden) return; // a background tab, not a slow phone
+    if (dt > 0.2 || document.hidden || this.filming) return; // a background tab, not a slow phone
     this.slow = (this.slow ?? 0.016) * 0.97 + dt * 0.03;
     if (this.slow > 0.034 && (this.quality ?? 1) > 0.5) {
       this.quality = (this.quality ?? 1) - 0.25;
@@ -310,6 +372,8 @@ export class Slab {
     this.watchSpeed();
     this.u.uTime.value = this.still ? 0 : this.clock.getElapsed();
     this.controls.update();
+    const ever = this.showEver ? 1 : 0, e = this.u.uEver;
+    e.value += (ever - e.value) * (this.still ? 1 : 0.09);
     const g = this.pinGround ?? 0;
     this.pole.scale.y = this.poleHeight;
     this.pole.position.y = g + this.poleHeight / 2;
@@ -318,7 +382,7 @@ export class Slab {
 
   /** Where the top of the pin is on screen, in CSS pixels. */
   pinOnScreen() {
-    const v = this.pinPoint.set(0, (this.pinGround ?? 0) + this.poleHeight, 0).project(this.camera);
-    return [((v.x + 1) / 2) * this.size[0], ((1 - v.y) / 2) * this.size[1]];
+    const { x, y } = this.u.uPlot.value;
+    return this.project(x, y, this.poleHeight);
   }
 }

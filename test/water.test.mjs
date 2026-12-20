@@ -49,3 +49,21 @@ test('picks a clear monsoon photo over a cloudy or winter one', () => {
   const [slot] = planSlots([p('LT05_a', '1995-01-10', 0), p('LT05_b', '1995-09-10', 2), p('LT05_c', '1995-09-12', 40)]);
   assert.equal(slot[0].id, 'LT05_b');
 });
+
+test('answers for a spot away from the centre', () => {
+  const mask = maskWith((x) => x < 60);
+  assert.equal(measure(mask).plotWet, false);
+  assert.equal(measure(mask, { x: 30, y: 200 }).plotWet, true);
+  assert.equal(measure(mask, { x: 0, y: 255 }).plotWet, true, 'a corner of the block still works');
+});
+
+test('measures how much of an outlined scheme was under water', async () => {
+  const { measureArea } = await import('../src/engine/water.js');
+  const half = maskWith((x) => x < 100), none = maskWith(() => false);
+  const box = [{ x: 50, y: 50 }, { x: 150, y: 50 }, { x: 150, y: 150 }, { x: 50, y: 150 }];
+  const r = measureArea(box, [{ mask: half, date: '2010-09-01' }, { mask: half, date: '2022-09-01' }, { mask: none, date: '2024-09-01' }]);
+  assert.ok(Math.abs(r.ever - 0.5) < 0.02);
+  assert.equal(r.worst.date, '2010-09-01');
+  assert.ok(Math.abs(r.squareMetres - (100 * 6000 / GRID) ** 2) < 1);
+  assert.equal(measureArea(box, [{ mask: half, date: '2010-09-01' }, { mask: none, date: '2011-09-01' }]).ever, 0, 'one photo is not enough');
+});

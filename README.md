@@ -24,7 +24,11 @@ Gawah calls a third witness: the land itself. Satellites have photographed every
 2. Put the thumbprint on the plot.
 3. Watch 40 years of real photos play on a 3D block of that land, with the water moving across it.
 4. Read the testimony. Every date in it is a link to the photo that proves it.
-5. Share the signed statement on WhatsApp.
+5. Press **Hear the land speak**. The block moves to each photo as it is mentioned.
+6. Tap anywhere on the block to ask that spot. The answer is instant, because the photos are already there.
+7. **Show all water** paints everywhere the water has been since the 1980s.
+8. **Outline a scheme** and see its size in kanal and how much of it was under water.
+9. Share a signed statement with a QR code back to the evidence, or a short video for WhatsApp.
 
 Everything is in English and Urdu.
 
@@ -38,6 +42,7 @@ There is no server, no API key and no AI at run time. The whole reading happens 
 | Tell water from land, pixel by pixel, using green and infrared light (MNDWI, Xu 2006). Skip cloud, and skip mountain shadow using ground slope | `src/engine/water.js` |
 | Check against the European Commission's Global Surface Water atlas | `src/engine/atlas.js` |
 | Turn measurements into sentences. Each one comes from a number | `src/engine/testimony.js` |
+| Film the block as an MP4, on the phone itself | `src/ui/clip.js` |
 | Draw the block. Shorelines are stored as distance fields, so a river slides from one course to the next | `src/scene/slab.js` |
 
 The four showcase places are saved in `public/places` by `npm run bake`, so the first screen still works if the archive is down.

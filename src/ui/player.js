@@ -94,6 +94,12 @@ export class Player {
 
   refresh() { this.dirty = true; }
 
+  /** The question moved to another spot: same photos, new answers. */
+  remark() {
+    this.frames.forEach((f, i) => this.bars[i].classList.toggle('wet', f.plotWet));
+    this.shown = -1;
+  }
+
   play() {
     if (this.target >= this.frames.length - 1) { this.target = 0; this.hold = 0.8; }
     this.playing = true;
@@ -134,12 +140,14 @@ export class Player {
   }
 
   step(dt) {
+    if (this.director) return this.director(dt); // a video is being made
     if (this.frames.length) this.advance(dt);
     if (!this.slab) return;
     this.slab.render();
     if (this.frames.length) {
       const [x, y] = this.slab.pinOnScreen();
       $('#pin').style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+      this.onFrame?.();
     }
   }
 
@@ -182,7 +190,7 @@ export class Player {
     this.bars.forEach((b, i) => b.classList.toggle('on', i === k));
     this.shown = k;
     const f = this.frames[k];
-    const status = f.plotWet ? this.s.wet : this.s.dry;
+    const status = f.plotWet ? this.s.wet : f.readable ? this.s.dry : this.s.hidden;
     $('#when strong').textContent = f.date.slice(0, 4);
     $('.when-month').textContent = monthYear(f.date, this.lang).replace(/\s*\d{4}$/, '');
     $('#pin b').textContent = this.s.plot;

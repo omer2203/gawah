@@ -9,7 +9,8 @@ const metres = (m, lang) => (m >= 1000 ? `${(m / 1000).toFixed(1)} ${lang === 'u
 const yearsBetween = (a, b) => Math.floor((new Date(b) - new Date(a)) / 31557600000);
 
 /** frames: [{date, plotWet, nearestM, waterShare}] in date order. */
-export function weigh(frames, atlas) {
+export function weigh(all, atlas) {
+  const frames = all.filter((f) => f.readable !== false); // a spot hidden by cloud says nothing
   const wet = frames.filter((f) => f.plotWet);
   const last = frames.at(-1);
   let gap = null;

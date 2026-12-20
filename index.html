@@ -12,6 +12,7 @@
   <meta property="og:url" content="https://omer2203.github.io/gawah/" />
   <meta property="og:image" content="https://omer2203.github.io/gawah/cover.jpg" />
   <meta name="twitter:card" content="summary_large_image" />
+  <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
   <link rel="icon" href="%BASE_URL%icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="%BASE_URL%icon-180.png" />
 </head>
@@ -23,8 +24,11 @@
   <main>
     <section class="stage" aria-label="3D view">
       <div class="view"><canvas id="slab" aria-hidden="true"></canvas><img id="flat" alt="" hidden /></div>
+      <svg class="lines" id="lines" aria-hidden="true" hidden><path /><path /></svg>
       <div class="pin" id="pin" aria-hidden="true" hidden><b></b><span></span></div>
       <div class="deck" id="deck" hidden>
+        <p class="finding" id="finding" role="status" hidden></p>
+        <div class="tools" id="tools" hidden><button type="button" id="ever"></button><button type="button" id="outline"></button></div>
         <div class="when" id="when"><span class="when-where"></span><strong></strong><span class="when-month"></span></div>
         <div class="reel" dir="ltr">
           <button type="button" id="play"></button>
@@ -34,6 +38,7 @@
       </div>
     </section>
     <section class="panel" id="panel"></section>
+    <div class="filming" id="filming" role="status" hidden></div>
   </main>
   <script type="module" src="/src/main.js"></script>
 </body>
